@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TA Process Audit</title>
+<style>html,body{margin:0;background:#F6F8F9;-webkit-font-smoothing:antialiased;}</style>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useMemo } = React;
+
+
+/* ------------------------------------------------------------------ */
+/*  TA Process Audit                                                  */
+/*  Vendor-neutral diagnostic. Self-contained. No data leaves the     */
+/*  browser, nothing stored or sent server-side.                      */
+/* ------------------------------------------------------------------ */
+
+/*  >>> SET THIS: where the connect button routes.                   */
+const CONTACT = {
+  mode: "link",                  // "email" | "link"
+  email: "you@example.com",
+  link: "https://www.linkedin.com/in/philgameson/",
+  name: "Phil",
+};
+
+const C = {
+  teal: "#0E8C84", tealSoft: "#E6F4F2", navy: "#102A3A", slate: "#5A6B76",
+  line: "#E3E8EB", bg: "#F6F8F9", white: "#FFFFFF", amber: "#C77700",
+  amberSoft: "#FBF1E2", grey: "#8A969E", greySoft: "#EFF2F4",
+};
+
+const POT = {
+  High: { fg: C.teal, bg: C.tealSoft, label: "High potential", bar: C.teal },
+  Medium: { fg: C.amber, bg: C.amberSoft, label: "Some potential", bar: C.amber },
+  Low: { fg: C.grey, bg: C.greySoft, label: "Human-led", bar: C.grey },
+};
+
+/* candidate-unit steps carry a tier: "screened" or "interviewed"   */
+const STAGES = [
+  {
+    n: 1, name: "Intake & Job Definition",
+    steps: [
+      { step: "Capture intake notes and complete intake form", role: "REC", time: "20-30 mins", note: "per REQ", mid: 25, unit: "req", pot: "High", cap: "Summarise intake notes into a structured brief automatically" },
+      { step: "Draft job description", role: "REC / TAC", time: "25-35 mins", note: "per REQ", mid: 30, unit: "req", pot: "High", cap: "Generate a first-draft job description from intake data" },
+      { step: "JD compliance and bias review", role: "REC", time: "10-15 mins", note: "per REQ", mid: 12, unit: "req", pot: "High", cap: "Flag biased or non-compliant language during drafting" },
+      { step: "Translate JD for multi-market posting", role: "REC / TAC", time: "20-30 mins", note: "per language", mid: 25, unit: "language", pot: "High", cap: "Translate the description into other languages on demand" },
+      { step: "Post job to multiple boards", role: "TAC", time: "15-20 mins", note: "per REQ", mid: 17, unit: "req", pot: "High", cap: "Post to multiple boards from a single action" },
+      { step: "Set up sourcing strategy brief", role: "REC", time: "20-30 mins", note: "per REQ", mid: 25, unit: "req", pot: "High", cap: "Generate a sourcing brief with suggested channels and search strings" },
+    ],
+  },
+  {
+    n: 2, name: "Sourcing & Talent Marketing",
+    steps: [
+      { step: "Search internal pipeline for past silver-medallists", role: "REC / TAC", time: "20-40 mins", note: "per REQ", mid: 30, unit: "req", pot: "High", cap: "Auto-surface past strong candidates when a matching role opens" },
+      { step: "Build Boolean search string", role: "REC", time: "15-25 mins", note: "per REQ", mid: 20, unit: "req", recycleAvoidable: true, pot: "High", cap: "Turn a plain-language brief into a Boolean search string" },
+      { step: "Search job boards and professional networks", role: "REC / TAC", time: "60-120 mins", note: "per REQ (niche)", mid: 90, unit: "req", recycleAvoidable: true, pot: "High", cap: "Run and save automated candidate search sequences" },
+      { step: "Draft and send candidate outreach", role: "REC / TAC", time: "30-60 mins", note: "per REQ", mid: 45, unit: "req", recycleAvoidable: true, pot: "High", cap: "Generate personalised outreach and run drip sequences" },
+      { step: "Promote role within hiring manager network", role: "HM", time: "10-15 mins", note: "per REQ", mid: 12, unit: "req", pot: "High", cap: "One-click network share, prompted automatically on posting" },
+      { step: "Monitor outreach responses and follow up", role: "REC / TAC", time: "20-40 mins", note: "per REQ", mid: 30, unit: "req", recycleAvoidable: true, pot: "Medium", cap: "Automated follow-up sequences with prioritised responses" },
+      { step: "Manage job board spend and channel performance", role: "TA Lead", time: "30-60 mins", note: "per week (ongoing)", mid: 45, unit: "week", pot: "Medium", cap: "Channel ROI and cost-per-hire reporting" },
+      { step: "Re-engage passive pipeline", role: "REC", time: "15-30 mins", note: "per REQ", mid: 22, unit: "req", pot: "High", cap: "Trigger drip campaigns when matching roles open" },
+    ],
+  },
+  {
+    n: 3, name: "Screening & Candidate Assessment",
+    steps: [
+      { step: "Review and longlist CVs / applications", role: "REC / TAC", time: "30-120 mins", note: "per REQ (volume dependent)", mid: 75, unit: "req", pot: "High", cap: "Rank and shortlist against the role (depends on a skills framework)" },
+      { step: "Apply hard filters and create shortlist", role: "REC", time: "20-40 mins", note: "per REQ", mid: 30, unit: "req", pot: "High", cap: "List insights and side-by-side candidate comparison" },
+      { step: "Generate candidate application highlights", role: "REC", time: "15-25 mins", note: "per screened candidate", mid: 20, unit: "candidate", tier: "screened", pot: "High", cap: "Generate highlights: strengths, gaps, areas to explore" },
+      { step: "Dispatch assessments / tests to candidates", role: "TAC", time: "10-15 mins", note: "per screened candidate", mid: 12, unit: "candidate", tier: "screened", pot: "High", cap: "Auto-dispatch assessments on a workflow trigger" },
+      { step: "Review and score assessment results", role: "REC", time: "20-40 mins", note: "per screened candidate", mid: 30, unit: "candidate", tier: "screened", pot: "Medium", cap: "Score against a competency rubric automatically" },
+      { step: "Conduct phone / video screening call", role: "REC", time: "30-60 mins", note: "per screened candidate", mid: 45, unit: "candidate", tier: "screened", pot: "Low", cap: "Human-led. Async video interview available as an alternative" },
+      { step: "Complete screening notes / feedback form", role: "REC", time: "15-20 mins", note: "per screened candidate", mid: 17, unit: "candidate", tier: "screened", pot: "High", cap: "Summarise screening transcripts and draft evaluations" },
+      { step: "Present shortlist to hiring manager", role: "REC", time: "20-40 mins", note: "per REQ", mid: 30, unit: "req", pot: "High", cap: "Push a ranked shortlist with evidence to the hiring manager" },
+    ],
+  },
+  {
+    n: 4, name: "Interview & Selection",
+    steps: [
+      { step: "Coordinate interview scheduling with candidate, HM, and panel", role: "TAC / REC", time: "30-90 mins", note: "per REQ (multiple rounds)", mid: 60, unit: "req", pot: "High", cap: "Automated scheduling with calendar integration" },
+      { step: "Prepare HM interview brief and candidate summary", role: "REC", time: "20-40 mins", note: "per interviewed candidate", mid: 30, unit: "candidate", tier: "interviewed", pot: "High", cap: "Generate the candidate summary and interview brief" },
+      { step: "Generate role-specific interview questions", role: "REC / HM", time: "15-25 mins", note: "per REQ", mid: 20, unit: "req", pot: "High", cap: "Generate technical, behavioural and situational questions" },
+      { step: "Conduct first interview", role: "HM", time: "45-60 mins", note: "per interviewed candidate", mid: 52, unit: "candidate", tier: "interviewed", pot: "Low", cap: "Human-led" },
+      { step: "Capture interview feedback / scorecard", role: "HM / REC", time: "15-25 mins", note: "per interviewed candidate", mid: 20, unit: "candidate", tier: "interviewed", pot: "High", cap: "Structured scorecards; summarise feedback from notes" },
+      { step: "Conduct final / panel interview", role: "HM / Panel", time: "60-90 mins", note: "per interviewed candidate", mid: 75, unit: "candidate", tier: "interviewed", pot: "Low", cap: "Human-led" },
+      { step: "Make selection decision and document rationale", role: "HM / REC", time: "20-30 mins", note: "per REQ", mid: 25, unit: "req", pot: "Medium", cap: "Comparison view with a decision audit trail" },
+    ],
+  },
+  {
+    n: 5, name: "Offer & Pre-employment",
+    steps: [
+      { step: "Prepare offer recommendation and approval", role: "REC", time: "20-40 mins", note: "per offer", mid: 30, unit: "offer", pot: "High", cap: "Offer approval routing and workflow" },
+      { step: "Generate offer letter and contract", role: "TAC", time: "20-30 mins", note: "per offer", mid: 25, unit: "offer", pot: "High", cap: "Generate offer letters from templates and merge fields" },
+      { step: "Secure internal approvals (comp, finance)", role: "REC / TA Lead", time: "30-120 mins", note: "per offer", mid: 60, unit: "offer", pot: "High", cap: "Automated approval chains with escalation" },
+      { step: "Extend verbal and written offer", role: "REC", time: "15-30 mins", note: "per offer", mid: 22, unit: "offer", pot: "Low", cap: "Human-led. Candidate acceptance via portal" },
+      { step: "Negotiate offer terms", role: "REC / HM", time: "20-60 mins", note: "per offer", mid: 40, unit: "offer", pot: "Low", cap: "Human-led" },
+      { step: "Track offer acceptance and chase", role: "TAC", time: "10-20 mins", note: "per offer", mid: 15, unit: "offer", pot: "High", cap: "Automated status tracking and reminders" },
+      { step: "Initiate background and right-to-work checks", role: "TAC", time: "15-25 mins", note: "per hire", mid: 20, unit: "hire", pot: "High", cap: "Trigger checks automatically on offer acceptance" },
+    ],
+  },
+  {
+    n: 6, name: "Pre-boarding & Handoff",
+    steps: [
+      { step: "Send pre-boarding welcome and documentation", role: "TAC", time: "15-25 mins", note: "per hire", mid: 20, unit: "hire", pot: "High", cap: "Pre-boarding portal with automated document collection" },
+      { step: "Collect new-starter documents and data", role: "TAC", time: "20-40 mins", note: "per hire", mid: 30, unit: "hire", pot: "High", cap: "Document workflow with completeness tracking" },
+      { step: "Coordinate pre-start communications", role: "REC / TAC", time: "15-30 mins", note: "per hire", mid: 22, unit: "hire", pot: "High", cap: "Scheduled pre-start communication sequences" },
+      { step: "Hand off record to HRIS / onboarding", role: "TAC", time: "15-25 mins", note: "per hire", mid: 20, unit: "hire", pot: "High", cap: "Automated handoff to the HRIS via integration" },
+      { step: "Capture candidate experience feedback", role: "REC", time: "10-15 mins", note: "per hire", mid: 12, unit: "hire", pot: "High", cap: "Automated experience survey dispatch" },
+      { step: "Close requisition and tag strong candidates", role: "REC", time: "10-15 mins", note: "per REQ", mid: 12, unit: "req", pot: "High", cap: "Auto-close the requisition and tag candidates for future roles" },
+    ],
+  },
+];
+
+const PROGRAMMES = {
+  professional: "Professional hiring is the default core path. Typical funnel: tens of applications, most screened, a handful interviewed, one hire.",
+  highvolume: "High volume hiring. Set applications high (400+ for a known brand), a low interview rate (around 3 to 5 percent), and hires per requisition above one. The early steps run across the pool; interviews scale against the small interviewed count.",
+  executive: "Executive hiring. Low applications, high screen and interview rates, longer cycles, external search partner involvement.",
+  campus: "Campus hiring. Cohort offers and programme-calendar dependencies. Set hires per requisition to the cohort size.",
+  mobility: "Internal mobility. Keep applications low and screen rate high. Do not blend with external hiring.",
+  regulated: "Regulated hiring. Compliance steps dominate Stage 5. Weight right-to-work and licence verification.",
+};
+
+/* hybrid control helpers */
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const toLog = (v, min, max) => (Math.log(clamp(v, min, max)) - Math.log(min)) / (Math.log(max) - Math.log(min)) * 1000;
+const fromLog = (p, min, max) => Math.round(Math.exp(Math.log(min) + (p / 1000) * (Math.log(max) - Math.log(min))));
+
+const PRESETS = {
+  professional: { apps: 30, screen: 40, interview: 20, hires: 1, reuse: 30 },
+  highvolume: { apps: 500, screen: 15, interview: 4, hires: 25, reuse: 35 },
+  executive: { apps: 12, screen: 70, interview: 33, hires: 1, reuse: 25 },
+  campus: { apps: 200, screen: 30, interview: 12, hires: 20, reuse: 15 },
+  mobility: { apps: 8, screen: 75, interview: 50, hires: 1, reuse: 60 },
+  regulated: { apps: 60, screen: 35, interview: 12, hires: 3, reuse: 25 },
+};
+
+const NUMSTYLE = { width: 72, padding: "5px 8px", borderRadius: 6, border: `1px solid ${C.line}`, fontSize: 13.5, color: C.navy, textAlign: "right", fontWeight: 600 };
+
+function Field({ label, value, setValue, min, max, log, suffix, base }) {
+  const pos = log ? toLog(value, min, max) : value;
+  const onSlide = (p) => setValue(log ? fromLog(+p, min, max) : clamp(+p, min, max));
+  const countMode = base != null;
+  const count = countMode ? Math.round(base * value / 100) : null;
+  const onCount = (c) => setValue(clamp(Math.round((+c || 0) / (base || 1) * 100), min, max));
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 7 }}>
+        <label style={{ fontSize: 12, fontWeight: 600, color: C.slate }}>{label}</label>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          {countMode
+            ? <input type="number" value={count} min={0} max={base} onChange={(e) => onCount(e.target.value)} style={NUMSTYLE} />
+            : <input type="number" value={value} min={min} max={max} onChange={(e) => setValue(clamp(+e.target.value || min, min, max))} style={NUMSTYLE} />}
+          {countMode
+            ? <span style={{ fontSize: 11.5, color: C.grey, width: 42, textAlign: "right" }}>{value}%</span>
+            : (suffix && <span style={{ fontSize: 12.5, color: C.slate, width: 14 }}>{suffix}</span>)}
+        </span>
+      </div>
+      <input type="range" min={log ? 0 : min} max={log ? 1000 : max} value={pos} onChange={(e) => onSlide(e.target.value)} style={{ width: "100%" }} />
+    </div>
+  );
+}
+
+function Chip({ k }) {
+  const s = POT[k] || { fg: C.slate, bg: C.greySoft, label: k };
+  return <span style={{ display: "inline-block", padding: "2px 9px", borderRadius: 100, fontSize: 11.5, fontWeight: 600, color: s.fg, background: s.bg, letterSpacing: 0.2, whiteSpace: "nowrap" }}>{s.label}</span>;
+}
+
+function Legend() {
+  const items = [["High potential", C.teal], ["Some potential", C.amber], ["Human-led", C.grey]];
+  return (
+    <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+      {items.map(([l, c], i) => (
+        <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: C.slate }}>
+          <span style={{ width: 11, height: 11, borderRadius: 3, background: c, display: "inline-block" }} />{l}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Donut({ high, some, human }) {
+  const total = high + some + human || 1;
+  const r = 52, circ = 2 * Math.PI * r, sw = 18;
+  const segs = [[high, C.teal], [some, C.amber], [human, C.grey]];
+  let off = 0;
+  const p = Math.round(high / total * 100);
+  return (
+    <svg width="140" height="140" viewBox="0 0 140 140" role="img">
+      <circle cx="70" cy="70" r={r} fill="none" stroke={C.greySoft} strokeWidth={sw} />
+      {segs.map(([v, col], i) => {
+        const len = v / total * circ;
+        const el = <circle key={i} cx="70" cy="70" r={r} fill="none" stroke={col} strokeWidth={sw}
+          strokeDasharray={len + " " + (circ - len)} strokeDashoffset={-off} transform="rotate(-90 70 70)" />;
+        off += len; return el;
+      })}
+      <text x="70" y="67" textAnchor="middle" fontSize="28" fontWeight="700" fill={C.navy}>{p}%</text>
+      <text x="70" y="86" textAnchor="middle" fontSize="11" fill={C.slate}>high potential</text>
+    </svg>
+  );
+}
+
+function Funnel({ apps, screened, interviewed, hires }) {
+  const levels = [["Applied", apps], ["Screened", screened], ["Interviewed", interviewed], [hires === 1 ? "Hire" : "Hires", hires]];
+  const max = Math.max(1, apps);
+  return (
+    <div style={{ width: "100%" }}>
+      {levels.map(([l, n], i) => {
+        const w = Math.max(14, (n / max) * 100), op = 1 - i * 0.16;
+        const conv = i === 0 ? null : Math.round(n / max * 100) + "%";
+        return (
+          <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 9 }}>
+            <span style={{ width: 76, fontSize: 12, color: C.slate, textAlign: "right", flexShrink: 0 }}>{l}</span>
+            <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ width: w + "%", minWidth: 54, background: C.teal, opacity: op, color: C.white, borderRadius: 6, padding: "7px 10px", fontSize: 13.5, fontWeight: 700 }}>{n.toLocaleString()}</div>
+              {conv && <span style={{ fontSize: 11.5, color: C.grey }}>{conv}</span>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function App() {
+  const [view, setView] = useState("audit");
+  const [prog, setProg] = useState("professional");
+  const [apps, setApps] = useState(30);
+  const [screenPct, setScreenPct] = useState(40);
+  const [interviewPct, setInterviewPct] = useState(20);
+  const [hires, setHires] = useState(1);
+  const [reuseRate, setReuseRate] = useState(30);
+  const [open, setOpen] = useState({ 1: true });
+  const [scope, setScope] = useState({});
+  const [actuals, setActuals] = useState({});
+
+  const screened = Math.round(apps * screenPct / 100);
+  const interviewed = Math.round(apps * interviewPct / 100);
+
+  const setScreen = (v) => { const nv = clamp(v, 0, 100); setScreenPct(nv); if (interviewPct > nv) setInterviewPct(nv); };
+  const setInterview = (v) => setInterviewPct(clamp(v, 0, screenPct));
+  const applyProg = (p) => { setProg(p); const d = PRESETS[p]; if (d) { setApps(d.apps); setScreenPct(d.screen); setInterviewPct(d.interview); setHires(d.hires); setReuseRate(d.reuse); } };
+
+  const keyOf = (sn, i) => `${sn}-${i}`;
+  const isOut = (k) => scope[k] === "out";
+  const mult = (s) => {
+    if (s.unit === "candidate") return s.tier === "interviewed" ? interviewed : screened;
+    if (s.unit === "offer" || s.unit === "hire") return hires;
+    if (s.unit === "week") return 0;
+    return 1; // req, language
+  };
+  const stepMins = (s, k) => (actuals[k] != null ? actuals[k] : s.mid) * mult(s);
+
+  const data = useMemo(() => {
+    let steps = 0, included = 0, autoMins = 0, someMins = 0, humanMins = 0, totalMins = 0, avoidMins = 0;
+    const perStage = [], opps = [];
+    STAGES.forEach((st) => {
+      let sTot = 0, sAuto = 0, sSome = 0, sHuman = 0;
+      st.steps.forEach((s, i) => {
+        steps++;
+        const k = keyOf(st.n, i);
+        if (isOut(k)) return;
+        included++;
+        if (s.recycleAvoidable) avoidMins += s.mid;
+        const m = stepMins(s, k);
+        sTot += m; totalMins += m;
+        if (s.pot === "High") { sAuto += m; autoMins += m; opps.push({ ...s, mins: m, stage: st.name }); }
+        else if (s.pot === "Medium") { sSome += m; someMins += m; } else { sHuman += m; humanMins += m; }
+      });
+      perStage.push({ n: st.n, name: st.name, tot: sTot, auto: sAuto, some: sSome, human: sHuman });
+    });
+    opps.sort((a, b) => b.mins - a.mins);
+    return { steps, included, autoMins, someMins, humanMins, totalMins, avoidableMins: avoidMins, perStage, opps: opps.slice(0, 6) };
+  }, [scope, actuals, apps, screenPct, interviewPct, hires]);
+
+  const hrs = (m) => (m / 60).toFixed(1);
+  const pct = data.totalMins ? Math.round((data.autoMins / data.totalMins) * 100) : 0;
+  const maxStage = Math.max(1, ...data.perStage.map((s) => s.tot));
+  const perHire = hires > 0 ? (data.totalMins / hires / 60).toFixed(1) : "0.0";
+  const savedPerHire = data.avoidableMins / 60;
+  const expectedReused = hires * reuseRate / 100;
+  const reuseHours = expectedReused * savedPerHire;
+
+  const headline = [
+    { v: `${data.included}/${data.steps}`, l: "Steps in scope" },
+    { v: `${hrs(data.totalMins)} hrs`, l: "Recruiter time per requisition" },
+    ...(hires > 1 ? [{ v: `${perHire} hrs`, l: "Recruiter time per hire" }] : []),
+    { v: `${pct}%`, l: "Of effort with high automation potential" },
+  ];
+
+  const exportData = () => {
+    const rows = [["Stage", "Step", "Role", "Benchmark", "Note", "Actual (mins)", "Volume applied", "In scope", "Automation potential", "Automation opportunity"]];
+    STAGES.forEach((st) => st.steps.forEach((s, i) => {
+      const k = keyOf(st.n, i);
+      rows.push([st.name, s.step, s.role, s.time, s.note, actuals[k] != null ? actuals[k] : "", isOut(k) ? 0 : mult(s), isOut(k) ? "No" : "Yes", s.pot, s.cap]);
+    }));
+    const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "ta-process-audit.csv"; a.click();
+  };
+
+  const connectHref = useMemo(() => {
+    if (CONTACT.mode === "link") return CONTACT.link;
+    const subject = "TA Process Audit - exploring a business case";
+    const body = `Hi ${CONTACT.name},\n\nI ran the TA Process Audit and would like to talk about turning it into a proper business case.\n\nWhere I landed (per requisition):\n- Funnel: ${apps} applications, ${screened} screened, ${interviewed} interviewed, ${hires} hire(s)\n- Steps in scope: ${data.included} of ${data.steps}\n- Recruiter time per requisition: ${hrs(data.totalMins)} hrs\n- Recruiter time per hire: ${perHire} hrs\n- Effort with high automation potential: ${pct}%\n\nHappy to share the detail. Best,\n[your name]`;
+    return `mailto:${CONTACT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }, [data, pct, apps, screened, interviewed, hires]);
+
+  const Tab = ({ id, label }) => (
+    <button onClick={() => setView(id)} style={{ padding: "9px 18px", border: "none", cursor: "pointer", fontSize: 14, fontWeight: 600, color: view === id ? C.white : "#9FBDBA", background: view === id ? C.teal : "transparent", borderRadius: 8 }}>{label}</button>
+  );
+
+  const FunnelPill = ({ n, l, sub }) => (
+    <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", minWidth: 60 }}>
+      <span style={{ fontSize: 17, fontWeight: 700, color: C.teal }}>{n.toLocaleString()}</span>
+      <span style={{ fontSize: 10.5, color: C.slate, marginTop: 1 }}>{l}</span>
+      {sub != null && <span style={{ fontSize: 10, color: C.grey, marginTop: 1 }}>{sub}</span>}
+    </span>
+  );
+
+  return (
+    <div style={{ background: C.bg, minHeight: "100%", fontFamily: "Inter, system-ui, Arial, sans-serif", color: C.navy }}>
+      <style>{`* { box-sizing: border-box; } input[type=range]{accent-color:${C.teal};height:4px;} .row:hover{background:${C.tealSoft}40;} a.cta:hover{filter:brightness(1.08);}`}</style>
+
+      <div style={{ background: C.navy, color: C.white, padding: "30px 28px 16px" }}>
+        <div style={{ maxWidth: 1080, margin: "0 auto" }}>
+          <div style={{ fontSize: 12, letterSpacing: 2, textTransform: "uppercase", color: "#8FB7B3", fontWeight: 600 }}>Hiring operations</div>
+          <h1 style={{ fontSize: 30, fontWeight: 700, margin: "8px 0 6px", lineHeight: 1.15 }}>TA Process Audit</h1>
+          <p style={{ fontSize: 15, color: "#C5D2D8", maxWidth: 640, margin: "0 0 16px", lineHeight: 1.5 }}>
+            A task-level view of the end-to-end hiring process. Set your funnel, mark what you do, drop in your own times, and see where the automation potential really sits. Everything stays in your browser.
+          </p>
+          <div style={{ display: "flex", gap: 6 }}>
+            <Tab id="audit" label="Audit" />
+            <Tab id="dashboard" label="Dashboard" />
+          </div>
+        </div>
+      </div>
+
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "22px 28px 60px" }}>
+
+        {view === "audit" && (
+          <>
+            <div style={{ background: C.white, border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, marginBottom: 14 }}>
+              <div style={{ display: "flex", gap: 12, alignItems: "flex-end", marginBottom: 16 }}>
+                <div style={{ flex: 1 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600, color: C.slate, display: "block", marginBottom: 6 }}>Programme type (sets a starting funnel)</label>
+                  <select value={prog} onChange={(e) => applyProg(e.target.value)} style={{ width: "100%", padding: "9px 11px", borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 14, color: C.navy, background: C.white }}>
+                    <option value="professional">Professional</option>
+                    <option value="highvolume">High volume</option>
+                    <option value="executive">Executive</option>
+                    <option value="campus">Campus</option>
+                    <option value="mobility">Internal mobility</option>
+                    <option value="regulated">Regulated</option>
+                  </select>
+                </div>
+                <button onClick={exportData} style={{ padding: "9px 16px", borderRadius: 8, border: "none", background: C.teal, color: C.white, fontSize: 13.5, fontWeight: 600, cursor: "pointer", height: 38 }}>Export CSV</button>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: "0 28px" }}>
+                <Field label="Applications per requisition" value={apps} setValue={setApps} min={1} max={5000} log />
+                <Field label="Hires per requisition" value={hires} setValue={setHires} min={1} max={500} log />
+                <Field label="Screened" value={screenPct} setValue={setScreen} min={0} max={100} base={apps} />
+                <Field label="Interviewed" value={interviewPct} setValue={setInterview} min={0} max={screenPct} base={apps} />
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, paddingTop: 14, borderTop: `1px solid ${C.line}`, flexWrap: "wrap" }}>
+                <FunnelPill n={apps} l="applied" />
+                <span style={{ color: C.grey }}>&rarr;</span>
+                <FunnelPill n={screened} l="screened" sub={apps ? Math.round(screened / apps * 100) + "% of apps" : null} />
+                <span style={{ color: C.grey }}>&rarr;</span>
+                <FunnelPill n={interviewed} l="interviewed" sub={apps ? Math.round(interviewed / apps * 100) + "% of apps" : null} />
+                <span style={{ color: C.grey }}>&rarr;</span>
+                <FunnelPill n={hires} l={hires === 1 ? "hire" : "hires"} sub={apps ? Math.round(hires / apps * 100) + "% of apps" : null} />
+              </div>
+            </div>
+
+            <p style={{ fontSize: 13, color: C.slate, background: C.tealSoft, border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 14px", margin: "0 0 22px", lineHeight: 1.45 }}>{PROGRAMMES[prog]}</p>
+
+            {STAGES.map((st) => {
+              const isOpen = !!open[st.n];
+              return (
+                <div key={st.n} style={{ background: C.white, border: `1px solid ${C.line}`, borderRadius: 12, marginBottom: 14, overflow: "hidden" }}>
+                  <button onClick={() => setOpen((o) => ({ ...o, [st.n]: !o[st.n] }))} style={{ width: "100%", display: "flex", alignItems: "center", gap: 14, padding: "16px 18px", background: "none", border: "none", cursor: "pointer", textAlign: "left" }}>
+                    <span style={{ width: 30, height: 30, borderRadius: 8, background: C.navy, color: C.white, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, flexShrink: 0 }}>{st.n}</span>
+                    <span style={{ fontSize: 16, fontWeight: 700, color: C.navy, flex: 1 }}>{st.name}</span>
+                    <span style={{ fontSize: 12, color: C.slate }}>{st.steps.length} steps</span>
+                    <span style={{ fontSize: 13, color: C.slate, transform: isOpen ? "rotate(90deg)" : "none", transition: "transform .15s" }}>&#9654;</span>
+                  </button>
+                  {isOpen && (
+                    <div style={{ borderTop: `1px solid ${C.line}` }}>
+                      {st.steps.map((s, i) => {
+                        const k = keyOf(st.n, i);
+                        const out = isOut(k);
+                        return (
+                          <div key={i} className="row" style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, padding: "14px 18px", borderTop: i ? `1px solid ${C.line}` : "none", opacity: out ? 0.5 : 1 }}>
+                            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                              <span style={{ fontSize: 14.5, fontWeight: 600, color: C.navy, flex: "1 1 280px", textDecoration: out ? "line-through" : "none" }}>{s.step}</span>
+                              <Chip k={s.pot} />
+                            </div>
+                            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 16px", fontSize: 12.5, color: C.slate }}>
+                              <span><strong style={{ color: C.navy, fontWeight: 600 }}>{s.role}</strong></span>
+                              <span>{s.time} <span style={{ color: C.grey }}>&middot; {s.note}</span></span>
+                              {!out && mult(s) !== 1 && <span style={{ color: C.teal, fontWeight: 600 }}>&times;{mult(s)}</span>}
+                              <span style={{ flex: 1 }} />
+                              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                Actual
+                                <input type="number" placeholder={String(s.mid)} value={actuals[k] ?? ""} onChange={(e) => setActuals((a) => ({ ...a, [k]: e.target.value === "" ? null : +e.target.value }))} style={{ width: 60, padding: "4px 7px", borderRadius: 6, border: `1px solid ${C.line}`, fontSize: 12.5 }} /> mins
+                              </label>
+                              <button onClick={() => setScope((sc) => ({ ...sc, [k]: out ? "in" : "out" }))} style={{ padding: "4px 10px", borderRadius: 6, border: `1px solid ${out ? C.teal : C.line}`, background: out ? C.tealSoft : C.white, color: out ? C.teal : C.slate, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>{out ? "Add back" : "We don't do this"}</button>
+                            </div>
+                            <div style={{ fontSize: 12.5, color: C.slate, lineHeight: 1.45 }}>{s.cap}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            <p style={{ fontSize: 11.5, color: C.grey, marginTop: 22, lineHeight: 1.5 }}>
+              Benchmark times are illustrative starting points; replace them with your own. Candidate-facing steps scale against your funnel: screening steps against the screened count, interview steps against the interviewed count, offer and onboarding steps against hires. The &times; marker shows the volume applied to each step. Automation potential reflects what is broadly achievable in modern TA tooling and is not tied to any one platform.
+            </p>
+          </>
+        )}
+
+        {view === "dashboard" && (
+          <>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(270px,1fr))", gap: 14, marginBottom: 16 }}>
+              <div style={{ background: C.white, border: `1px solid ${C.line}`, borderRadius: 12, padding: "18px 20px" }}>
+                <h2 style={{ fontSize: 14, fontWeight: 700, margin: "0 0 12px", color: C.navy }}>Effort by automation potential</h2>
+                <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+                  <Donut high={data.autoMins} some={data.someMins} human={data.humanMins} />
+                  <div style={{ flex: "1 1 130px" }}>
+                    <div style={{ fontSize: 12.5, color: C.slate, marginBottom: 12, lineHeight: 1.5 }}>Share of recruiter time per requisition sitting in steps with high automation potential.</div>
+                    <Legend />
+                  </div>
+                </div>
+              </div>
+              <div style={{ background: C.white, border: `1px solid ${C.line}`, borderRadius: 12, padding: "18px 20px" }}>
+                <h2 style={{ fontSize: 14, fontWeight: 700, margin: "0 0 14px", color: C.navy }}>Hiring funnel</h2>
+                <Funnel apps={apps} screened={screened} interviewed={interviewed} hires={hires} />
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginBottom: 16 }}>
+              {headline.map((m, i) => (
+                <div key={i} style={{ background: C.white, border: `1px solid ${C.line}`, borderRadius: 12, padding: "16px 16px 14px" }}>
+                  <div style={{ fontSize: 26, fontWeight: 700, color: C.teal, lineHeight: 1.1 }}>{m.v}</div>
+                  <div style={{ fontSize: 12, color: C.slate, marginTop: 4, lineHeight: 1.3 }}>{m.l}</div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ background: C.white, border: `1px solid ${C.line}`, borderRadius: 12, padding: "20px 20px 18px", marginBottom: 16 }}>
+              <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 4px" }}>Silver medallist reuse</h2>
+              <p style={{ fontSize: 12.5, color: C.slate, margin: "0 0 16px", lineHeight: 1.5 }}>Re-engaging a past strong candidate fills a role from the pipeline and skips the active sourcing for that hire. The starting figure is set by programme type; adjust it to your own.</p>
+              <div style={{ maxWidth: 360, marginBottom: 16 }}>
+                <Field label="Share of hires reused from pipeline" value={reuseRate} setValue={setReuseRate} min={0} max={100} suffix="%" />
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 12 }}>
+                {[
+                  { v: `${savedPerHire.toFixed(1)} hrs`, l: "Saved per pipeline hire" },
+                  { v: `${reuseHours.toFixed(1)} hrs`, l: "Recruiter time saved per requisition" },
+                  ...(hires > 1 ? [{ v: `${Math.round(expectedReused)}`, l: "Hires from pipeline" }] : []),
+                ].map((m, i) => (
+                  <div key={i} style={{ background: C.tealSoft, borderRadius: 10, padding: "14px 14px 12px" }}>
+                    <div style={{ fontSize: 24, fontWeight: 700, color: C.teal, lineHeight: 1.1 }}>{m.v}</div>
+                    <div style={{ fontSize: 11.5, color: C.slate, marginTop: 4 }}>{m.l}</div>
+                  </div>
+                ))}
+              </div>
+              <p style={{ fontSize: 11, color: C.grey, marginTop: 14, lineHeight: 1.5 }}>Each pipeline hire is assumed to avoid the active sourcing bundle (Boolean build, board and network search, outreach and follow-up), worth about {(data.avoidableMins / 60).toFixed(1)} hrs at current scope. The per requisition figure applies your reuse rate to that saving.</p>
+            </div>
+
+            <div style={{ background: C.white, border: `1px solid ${C.line}`, borderRadius: 12, padding: "20px 20px 16px", marginBottom: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+                <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Where the time sits</h2>
+                <Legend />
+              </div>
+              {data.perStage.map((s) => (
+                <div key={s.n} style={{ marginBottom: 13 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginBottom: 5 }}>
+                    <span style={{ fontWeight: 600, color: C.navy }}>{s.n}. {s.name}</span>
+                    <span style={{ color: C.slate }}>{hrs(s.tot)} hrs</span>
+                  </div>
+                  <div style={{ display: "flex", height: 16, borderRadius: 5, overflow: "hidden", background: C.greySoft, width: `${Math.max(3, (s.tot / maxStage) * 100)}%`, minWidth: 44 }}>
+                    {s.auto > 0 && <div style={{ width: `${(s.auto / s.tot) * 100}%`, background: C.teal }} />}
+                    {s.some > 0 && <div style={{ width: `${(s.some / s.tot) * 100}%`, background: C.amber }} />}
+                    {s.human > 0 && <div style={{ width: `${(s.human / s.tot) * 100}%`, background: C.grey }} />}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ background: C.white, border: `1px solid ${C.line}`, borderRadius: 12, padding: "20px 20px 8px", marginBottom: 16 }}>
+              <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 4px" }}>Biggest automation opportunities</h2>
+              <p style={{ fontSize: 12.5, color: C.slate, margin: "0 0 14px" }}>High-potential steps ranked by recruiter time per requisition, at your funnel volumes.</p>
+              {data.opps.length === 0 && <p style={{ fontSize: 13, color: C.slate, paddingBottom: 12 }}>No high-potential steps in scope. Add some back in the Audit tab.</p>}
+              {data.opps.map((o, i) => {
+                const share = data.autoMins ? Math.round(o.mins / data.autoMins * 100) : 0;
+                return (
+                  <div key={i} style={{ padding: "11px 0", borderTop: i ? `1px solid ${C.line}` : "none" }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+                      <span style={{ width: 22, height: 22, borderRadius: 6, background: C.tealSoft, color: C.teal, fontWeight: 700, fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}>{i + 1}</span>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 13.5, fontWeight: 600, color: C.navy }}>{o.step}</div>
+                        <div style={{ fontSize: 12, color: C.slate, marginTop: 2 }}>{o.cap}</div>
+                        <div style={{ marginTop: 7, height: 6, borderRadius: 3, background: C.greySoft }}>
+                          <div style={{ width: `${share}%`, height: "100%", borderRadius: 3, background: C.teal }} />
+                        </div>
+                      </div>
+                      <span style={{ fontSize: 12.5, color: C.slate, whiteSpace: "nowrap", marginTop: 1 }}>{o.stage.split(" ")[0]} &middot; {hrs(o.mins)} hrs</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div style={{ background: C.navy, borderRadius: 12, padding: "24px", color: C.white, display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", justifyContent: "space-between" }}>
+              <div style={{ flex: "1 1 320px" }}>
+                <h2 style={{ fontSize: 18, fontWeight: 700, margin: "0 0 6px" }}>Turn this into a business case</h2>
+                <p style={{ fontSize: 13.5, color: "#C5D2D8", margin: 0, lineHeight: 1.5 }}>A real business case needs your own numbers and a conversation, not a generated guess. This starts that conversation.</p>
+              </div>
+              <a className="cta" href={connectHref} style={{ background: C.teal, color: C.white, textDecoration: "none", padding: "12px 22px", borderRadius: 8, fontSize: 14.5, fontWeight: 700, whiteSpace: "nowrap" }}>Help me build a business case</a>
+            </div>
+
+            <p style={{ fontSize: 11.5, color: C.grey, marginTop: 18, lineHeight: 1.5 }}>Figures are based on the times and funnel you entered. Nothing is sent anywhere automatically. The button opens a message for you to review and send.</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
